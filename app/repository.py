@@ -206,14 +206,17 @@ def _to_dict(row):
 
 # ----------------------------------------------------------------- 探测历史
 
-def record_run(probe, ok, status_code, elapsed_ms, error):
+def record_run(probe, ok, status_code, elapsed_ms, error,
+               rate_limited=False, limited_source=None):
     db = get_db()
     db.execute(
         "INSERT INTO probe_run "
-        "(probe_name, probe_role, url, ok, status_code, elapsed_ms, error) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "(probe_name, probe_role, url, ok, status_code, elapsed_ms, error, "
+        " rate_limited, limited_source) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (probe["name"], probe["role"], probe["url"], int(ok),
-         status_code, elapsed_ms, error),
+         status_code, elapsed_ms, error,
+         int(bool(rate_limited)), limited_source),
     )
     db.commit()
 

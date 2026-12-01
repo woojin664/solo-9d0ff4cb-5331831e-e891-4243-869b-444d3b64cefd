@@ -13,6 +13,9 @@ services:
       SAMPLE_BASE_URL: http://localhost:8000
       SECRET_KEY: drill-local-secret
       PORT: "8000"
+      # 请求限额：同一 HTTP 源（协议+主机+有效端口）30 秒内最多 4 次请求
+      RATE_LIMIT_MAX_REQUESTS: "4"
+      RATE_LIMIT_WINDOW_SECONDS: "30"
     restart: unless-stopped
 
 volumes:

@@ -7,6 +7,13 @@
     对下面每台探针按当前角色与地址发起一次 HTTP GET（超时 4 秒，2xx 视为成功），
     每次执行都会写入历史记录。
   </p>
+  <p class="muted">
+    请求限额：同一 HTTP 源（协议 + 主机 + 有效端口）在
+    <strong>{{ quota.window_seconds }} 秒</strong>窗口内最多发起
+    <strong>{{ quota.limit }} 次</strong>请求（含重定向的每一跳；连接失败/超时也计数，
+    额度落库，重启后窗口内的尝试仍计入）。某一跳额度用尽即停止该探针并在历史中标为
+    <span class="tag limit">限额跳过</span>，其他探针继续检查。
+  </p>
   <form method="post" action="{{ url_for('run.run_now') }}">
     <button type="submit">立即按当前配置探测一轮</button>
   </form>
@@ -26,22 +33,51 @@
 </div>
 
 <div class="card">
+  <h2>各源当前窗口额度（{{ quota.window_seconds }} 秒滑动窗口，每源上限 {{ quota.limit }} 次）</h2>
+  {% if not quota.sources %}
+    <p class="muted">窗口内暂无已记录的请求。</p>
+  {% else %}
+  <table>
+    <thead><tr><th>目标源（协议://主机:端口）</th><th>窗口内已用</th><th>剩余额度</th><th>最近一次尝试</th></tr></thead>
+    <tbody>
+    {% for s in quota.sources %}
+      <tr>
+        <td style="word-break:break-all;"><code>{{ s.source }}</code></td>
+        <td>
+          {{ s.used }} / {{ quota.limit }}
+          {% if s.remaining == 0 %}<span class="tag limit">已用尽</span>{% endif %}
+        </td>
+        <td>{{ s.remaining }}</td>
+        <td class="meta">{{ s.age_seconds }} 秒前</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div class="card">
   <h2>最近 {{ runs|length }} 条探测结果</h2>
   {% if not runs %}
     <p class="muted">还没有记录，先点上面的按钮跑一轮。</p>
   {% else %}
   <table>
     <thead>
-      <tr><th>时间 (UTC)</th><th>探针</th><th>记录时角色</th><th>地址</th><th>结果</th><th>HTTP</th><th>耗时</th><th>错误</th></tr>
+      <tr><th>时间 (UTC)</th><th>探针</th><th>记录时角色</th><th>地址</th><th>结果</th><th>被限额的目标源</th><th>HTTP</th><th>耗时</th><th>错误</th></tr>
     </thead>
     <tbody>
     {% for r in runs %}
-      <tr>
+      <tr{% if r.rate_limited %} class="row-limited"{% endif %}>
         <td class="meta">{{ r.created_at }}</td>
         <td>{{ r.probe_name }}</td>
         <td>{{ '主探针' if r.probe_role == 'primary' else '备用探针' }}</td>
         <td style="word-break:break-all;">{{ r.url }}</td>
-        <td>{% if r.ok %}<span class="tag ok">成功</span>{% else %}<span class="tag bad">失败</span>{% endif %}</td>
+        <td>
+          {% if r.rate_limited %}<span class="tag limit">限额跳过</span>
+          {% elif r.ok %}<span class="tag ok">成功</span>
+          {% else %}<span class="tag bad">失败</span>{% endif %}
+        </td>
+        <td>{% if r.limited_source %}<code>{{ r.limited_source }}</code>{% else %}—{% endif %}</td>
         <td>{{ r.status_code if r.status_code is not none else '—' }}</td>
         <td>{{ r.elapsed_ms }} ms</td>
         <td class="meta" style="word-break:break-all;">{{ r.error or '' }}</td>
